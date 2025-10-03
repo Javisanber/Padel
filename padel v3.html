@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pádel Tracker — Pista “Isabel Medina”</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="color-scheme" content="light dark" />
+  <style>
+    /* ====== PISTA (fondo + líneas) ====== */
+    .court {
+      position: relative;
+      aspect-ratio: 9 / 16; /* vertical — encaja también en móvil */
+      border-radius: 1.25rem;
+      overflow: hidden;
+      box-shadow: 0 20px 35px rgba(0,0,0,.25);
+      background:
+        radial-gradient(1200px 300px at 50% 0%, rgba(255,255,255,.22), rgba(255,255,255,0) 60%) no-repeat,
+        linear-gradient(180deg, #0f8b2d 0%, #0a6a22 50%, #0f8b2d 100%);
+      isolation: isolate;
+    }
+    .court::before {
+      content: "";
+      position: absolute; inset: 0;
+      background-image: url('data:image/svg+xml;utf8,\
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1600">\
+          <rect x="40" y="40" width="820" height="1520" fill="none" stroke="white" stroke-width="10"/>\
+          <line x1="40" y1="800" x2="860" y2="800" stroke="white" stroke-width="8" stroke-dasharray="12 12" opacity="0.9"/>\
+          <line x1="40" y1="520" x2="860" y2="520" stroke="white" stroke-width="6" opacity="0.9"/>\
+          <line x1="450" y1="40" x2="450" y2="520" stroke="white" stroke-width="6" opacity="0.9"/>\
+          <line x1="40" y1="1080" x2="860" y2="1080" stroke="white" stroke-width="6" opacity="0.9"/>\
+          <line x1="450" y1="1080" x2="450" y2="1560" stroke="white" stroke-width="6" opacity="0.9"/>\
+          <rect x="60" y="60" width="780" height="1480" fill="none" stroke="white" stroke-width="2" opacity="0.35"/>\
+        </svg>');
+      background-size: cover;
+      background-position: center;
+      opacity: .85;
+      pointer-events: none;
+    }
+    .net-shadow {
+      position: absolute; left: 0; right: 0; top: 50%;
+      transform: translateY(-50%);
+      height: 2rem;
+      background: radial-gradient(80% 100% at 50% 0%, rgba(0,0,0,.25), transparent 70%);
+      filter: blur(6px);
+      opacity: .3;
+      pointer-events: none;
+    }
+    /* Texto integrado en el césped (más visible) */
+    .turf-name {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%) rotate(-3deg);
+      font-weight: 900;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,.28); /* más visible */
+      text-shadow:
+        0 2px 0 rgba(0,0,0,.25),
+        0 -2px 0 rgba(255,255,255,.08),
+        0 14px 28px rgba(0,0,0,.35);
+      mix-blend-mode: overlay;
+      pointer-events: none;
+      user-select: none;
+      white-space: nowrap;
+      filter: contrast(1.15) saturate(1.1) drop-shadow(0 10px 16px rgba(0,0,0,.25));
+    }
+    @media (min-width: 640px) { .turf-name { font-size: 42px; } }
+    @media (max-width: 639px) { .turf-name { font-size: 30px; } }
+
+    /* ====== CONFETTI “serpentina” ====== */
+    .confetti {
+      position: fixed;
+      top: -10vh;
+      width: 10px; height: 14px;
+      opacity: 0;
+      animation: fall linear forwards;
+      z-index: 60;
+    }
+    @keyframes fall {
+      0% { transform: translateY(-10vh) rotate(0deg); opacity: .9; }
+      100% { transform: translateY(110vh) rotate(720deg); opacity: .9; }
+    }
+
+    /* ====== OVERLAYS (toast + countdown) ====== */
+    .overlay {
+      position: fixed; inset: 0;
+      display: grid; place-items: center;
+      background: rgba(0,0,0,.5);
+      backdrop-filter: blur(3px);
+      z-index: 50;
+    }
+    .count-number {
+      font-variation-settings: "wght" 900;
+      text-shadow: 0 8px 40px rgba(0,0,0,.6);
+    }
+
+    /* Mejoras de scroll en móvil */
+    html, body { -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-emerald-50 to-lime-100 dark:from-zinc-900 dark:to-zinc-950 text-zinc-800 dark:text-zinc-100 selection:bg-emerald-300/60 selection:text-emerald-950">
+  <header class="max-w-6xl mx-auto px-4 pt-6 pb-4 sm:pt-8">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-2xl bg-emerald-600 grid place-items-center text-white font-black shadow-lg">P</div>
+      <div class="flex-1">
+        <h1 class="text-xl sm:text-3xl font-black tracking-tight">Seguimiento de Partidas de Pádel</h1>
+        <p class="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">Pista <span class="font-semibold">“Isabel Medina”</span> • Sorteo con cuenta atrás • Resultados por sets</p>
+      </div>
+      <!-- Enlace para móvil -->
+      <div class="flex items-center gap-2">
+        <button id="makeLinkBtn" class="hidden sm:inline-flex px-3 py-2 rounded-xl bg-sky-600 text-white text-xs sm:text-sm font-semibold shadow hover:bg-sky-700 focus:outline-none focus:ring-4 ring-sky-400/40">Crear enlace</button>
+        <button id="shareBtn" class="px-3 py-2 rounded-xl bg-sky-600 text-white text-xs sm:text-sm font-semibold shadow hover:bg-sky-700 focus:outline-none focus:ring-4 ring-sky-400/40">Compartir</button>
+      </div>
+    </div>
+    <p id="linkRow" class="mt-2 text-xs sm:text-sm text-sky-700 dark:text-sky-300 hidden">
+      Enlace generado: <a id="localLink" href="#" target="_blank" class="underline font-semibold break-all"></a>
+      <button id="copyLinkBtn" class="ml-2 px-2 py-1 rounded-lg bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-200 text-xs">Copiar</button>
+    </p>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 pb-28">
+    <!-- Panel superior: datos + participantes + acciones -->
+    <section class="grid lg:grid-cols-3 gap-4 sm:gap-6 mb-6">
+      <div class="lg:col-span-2 rounded-2xl p-4 sm:p-6 bg-white/70 dark:bg-white/5 backdrop-blur shadow-xl ring-1 ring-black/5 dark:ring-white/10">
+        <h2 class="text-lg font-bold mb-4">Detalles y participantes</h2>
+
+        <div class="grid sm:grid-cols-3 gap-4">
+          <label class="block">
+            <span class="text-sm text-zinc-600 dark:text-zinc-300">Fecha</span>
+            <input id="matchDate" type="date" class="mt-1 w-full rounded-xl border-zinc-300 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900 px-3 py-2 focus:outline-none focus:ring-4 ring-emerald-400/40">
+          </label>
+          <label class="block">
+            <span class="text-sm text-zinc-600 dark:text-zinc-300">Hora</span>
+            <input id="matchTime" type="time" class="mt-1 w-full rounded-xl border-zinc-300 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900 px-3 py-2 focus:outline-none focus:ring-4 ring-emerald-400/40">
+          </label>
+
+          <!-- Añadir participante: botón arriba del nombre -->
+          <div class="block">
+            <span class="text-sm text-zinc-600 dark:text-zinc-300">Participante nuevo</span>
+            <div class="mt-1 flex flex-col gap-2">
+              <button id="addPlayerBtn" class="px-3 py-2 rounded-xl bg-emerald-600 text-white font-semibold hover:bg-emerald-700 focus:outline-none focus:ring-4 ring-emerald-400/40 w-fit">Añadir</button>
+              <input id="newPlayer" type="text" placeholder="Nombre" class="rounded-xl border-zinc-300 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900 px-3 py-2 focus:outline-none focus:ring-4 ring-emerald-400/40">
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <span class="text-sm text-zinc-600 dark:text-zinc-300">Participantes (puedes quitar con la “x”):</span>
+          <div id="playersList" class="mt-2 flex flex-wrap gap-2"></div>
+        </div>
+
+        <div class="mt-5 flex flex-wrap gap-3">
+          <button id="drawBtn" class="px-5 py-2.5 rounded-xl font-semibold bg-emerald-600 text-white shadow hover:bg-emerald-700 focus:outline-none focus:ring-4 ring-emerald-400/50">Sorteo de equipos (5s)</button>
+          <button id="newBtn" class="px-5 py-2.5 rounded-xl font-semibold bg-zinc-900 text-white shadow hover:bg-black focus:outline-none focus:ring-4 ring-zinc-400/30 dark:bg-zinc-800 dark:hover:bg-zinc-700">Nueva partida</button>
+        </div>
+      </div>
+
+      <!-- Marcador: solo 3 sets -->
+      <div class="rounded-2xl p-4 sm:p-6 bg-white/70 dark:bg-white/5 backdrop-blur shadow-xl ring-1 ring-black/5 dark:ring-white/10">
+        <h2 class="text-lg font-bold mb-4">Resultado final (sets)</h2>
+        <div class="overflow-hidden rounded-xl ring-1 ring-black/5 dark:ring-white/10">
+          <table class="min-w-full text-sm">
+            <thead class="bg-emerald-600 text-white">
+              <tr>
+                <th class="px-3 py-2 text-left font-semibold">Equipo</th>
+                <th class="px-3 py-2 text-center font-semibold">Set 1</th>
+                <th class="px-3 py-2 text-center font-semibold">Set 2</th>
+                <th class="px-3 py-2 text-center font-semibold">Set 3</th>
+              </tr>
+            </thead>
+            <tbody class="bg-white/80 dark:bg-zinc-900/60 divide-y divide-zinc-200 dark:divide-zinc-800">
+              <tr>
+                <td class="px-3 py-2 font-semibold">Equipo A</td>
+                <td class="px-2 py-2"><input id="aS1" type="number" min="0" class="w-16 text-center rounded-lg border px-2 py-1 bg-white/80 dark:bg-zinc-900"></td>
+                <td class="px-2 py-2"><input id="aS2" type="number" min="0" class="w-16 text-center rounded-lg border px-2 py-1 bg-white/80 dark:bg-zinc-900"></td>
+                <td class="px-2 py-2"><input id="aS3" type="number" min="0" class="w-16 text-center rounded-lg border px-2 py-1 bg-white/80 dark:bg-zinc-900"></td>
+              </tr>
+              <tr>
+                <td class="px-3 py-2 font-semibold">Equipo B</td>
+                <td class="px-2 py-2"><input id="bS1" type="number" min="0" class="w-16 text-center rounded-lg border px-2 py-1 bg-white/80 dark:bg-zinc-900"></td>
+                <td class="px-2 py-2"><input id="bS2" type="number" min="0" class="w-16 text-center rounded-lg border px-2 py-1 bg-white/80 dark:bg-zinc-900"></td>
+                <td class="px-2 py-2"><input id="bS3" type="number" min="0" class="w-16 text-center rounded-lg border px-2 py-1 bg-white/80 dark:bg-zinc-900"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <button id="saveBtn" class="w-full mt-3 px-5 py-2.5 rounded-xl font-semibold bg-emerald-600 text-white shadow hover:bg-emerald-700 focus:outline-none focus:ring-4 ring-emerald-400/50">Guardar resultado</button>
+        <p id="winnerText" class="text-center text-sm text-emerald-700 dark:text-emerald-300 font-semibold hidden mt-2"></p>
+      </div>
+    </section>
+
+    <!-- Pista + Historial -->
+    <section class="grid md:grid-cols-2 gap-6 items-stretch">
+      <!-- PISTA -->
+      <div class="court relative">
+        <!-- Etiquetas Equipo A / B -->
+        <div class="absolute top-16 left-1/2 -translate-x-1/2">
+          <span class="px-3 py-1 rounded-full bg-black/40 text-white text-xs sm:text-sm font-bold shadow ring-1 ring-white/10">Equipo A</span>
+        </div>
+        <div class="absolute bottom-16 left-1/2 -translate-x-1/2">
+          <span class="px-3 py-1 rounded-full bg-black/40 text-white text-xs sm:text-sm font-bold shadow ring-1 ring-white/10">Equipo B</span>
+        </div>
+
+        <!-- Nombres equipo A (arriba) -->
+        <div class="absolute top-24 left-1/2 -translate-x-1/2 w-[92%] max-w-[520px]">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="rounded-xl bg-white/70 dark:bg-white/10 backdrop-blur px-3 py-2 text-center text-sm sm:text-base font-semibold shadow ring-1 ring-black/5 dark:ring-white/10" id="teamA1">—</div>
+            <div class="rounded-xl bg-white/70 dark:bg-white/10 backdrop-blur px-3 py-2 text-center text-sm sm:text-base font-semibold shadow ring-1 ring-black/5 dark:ring-white/10" id="teamA2">—</div>
+          </div>
+        </div>
+
+        <!-- Nombres equipo B (abajo) -->
+        <div class="absolute bottom-24 left-1/2 -translate-x-1/2 w-[92%] max-w-[520px]">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="rounded-xl bg-white/70 dark:bg-white/10 backdrop-blur px-3 py-2 text-center text-sm sm:text-base font-semibold shadow ring-1 ring-black/5 dark:ring-white/10" id="teamB1">—</div>
+            <div class="rounded-xl bg-white/70 dark:bg-white/10 backdrop-blur px-3 py-2 text-center text-sm sm:text-base font-semibold shadow ring-1 ring-black/5 dark:ring-white/10" id="teamB2">—</div>
+          </div>
+        </div>
+
+        <!-- Nombre integrado en el césped (más visible) -->
+        <div class="turf-name">PISTA ISABEL MEDINA</div>
+
+        <div class="net-shadow"></div>
+      </div>
+
+      <!-- HISTORIAL -->
+      <div class="rounded-2xl p-4 sm:p-6 bg-white/70 dark:bg-white/5 backdrop-blur shadow-xl ring-1 ring-black/5 dark:ring-white/10 flex flex-col">
+        <div class="flex items-center justify-between gap-3 mb-3">
+          <h2 class="text-lg font-bold">Historial de partidas</h2>
+          <div class="flex items-center gap-2">
+            <label class="text-xs inline-flex items-center gap-2">
+              <input id="selectAll" type="checkbox" class="rounded">
+              <span>Marcar todo</span>
+            </label>
+            <button id="deleteSelected" class="text-xs px-3 py-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700">Borrar seleccionados</button>
+          </div>
+        </div>
+        <div class="overflow-auto rounded-xl ring-1 ring-black/5 dark:ring-white/10">
+          <table class="min-w-full text-xs sm:text-sm">
+            <thead class="bg-emerald-600 text-white">
+              <tr>
+                <th class="px-3 py-2 text-left"><span class="sr-only">Sel.</span></th>
+                <th class="px-3 py-2 text-left font-semibold">Día</th>
+                <th class="px-3 py-2 text-left font-semibold">Equipo A</th>
+                <th class="px-3 py-2 text-left font-semibold">Equipo B</th>
+                <th class="px-3 py-2 text-center font-semibold">Set 1</th>
+                <th class="px-3 py-2 text-center font-semibold">Set 2</th>
+                <th class="px-3 py-2 text-center font-semibold">Set 3</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody" class="divide-y divide-zinc-200 dark:divide-zinc-800 bg-white/80 dark:bg-zinc-900/60">
+              <!-- filas dinámicas -->
+            </tbody>
+          </table>
+        </div>
+        <p id="noHistory" class="text-sm text-zinc-500 dark:text-zinc-400 text-center py-6 hidden">Aún no hay partidas guardadas.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed inset-x-0 top-4 mx-auto w-fit max-w-[92vw] px-4 py-2 rounded-xl bg-black text-white text-sm shadow-2xl opacity-0 pointer-events-none transition duration-300 z-50"></div>
+
+  <!-- Countdown Overlay -->
+  <div id="countOverlay" class="overlay hidden">
+    <div class="text-center">
+      <div class="count-number text-6xl sm:text-8xl font-black text-white mb-2" id="countNum">5</div>
+      <p class="text-white/90 text-sm sm:text-base">Sorteando equipos…</p>
+    </div>
+  </div>
+
+  <script>
+    /* ====== UTILIDADES ====== */
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+    const toast = (msg, color = 'black') => {
+      const el = $('#toast');
+      el.textContent = msg;
+      el.style.background = color;
+      el.style.opacity = '1';
+      el.style.pointerEvents = 'auto';
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.pointerEvents = 'none';
+      }, 2200);
+    };
+
+    const STORAGE_HISTORY = "padel_isabel_medina_history_v3";
+    const STORAGE_PLAYERS = "padel_isabel_medina_players_v1";
+
+    /* ====== ESTADO ====== */
+    let PLAYERS = [];
+    const DEFAULT_PLAYERS = ["Javi", "Roger", "Jorge", "Sanchis"];
+
+    const state = {
+      date: "",
+      time: "",
+      teamA: ["—", "—"],
+      teamB: ["—", "—"],
+      sets: { a: [null,null,null], b: [null,null,null] }
+    };
+
+    /* ====== INICIALIZACIÓN ====== */
+    function initDateTime() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mi = String(now.getMinutes()).padStart(2, "0");
+
+      $('#matchDate').value = `${yyyy}-${mm}-${dd}`;
+      $('#matchTime').value = `${hh}:${mi}`;
+      state.date = $('#matchDate').value;
+      state.time = $('#matchTime').value;
+    }
+
+    function loadPlayers() {
+      try {
+        const raw = localStorage.getItem(STORAGE_PLAYERS);
+        PLAYERS = raw ? JSON.parse(raw) : DEFAULT_PLAYERS.slice();
+      } catch {
+        PLAYERS = DEFAULT_PLAYERS.slice();
+      }
+      renderPlayers();
+    }
+    function savePlayers() {
+      localStorage.setItem(STORAGE_PLAYERS, JSON.stringify(PLAYERS));
+    }
+
+    /* ====== PARTICIPANTES ====== */
+    function renderPlayers() {
+      const container = $('#playersList');
+      container.innerHTML = "";
+      PLAYERS.forEach((name, idx) => {
+        const chip = document.createElement('span');
+        chip.className = "inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 bg-emerald-50/70 dark:bg-emerald-400/10 border-emerald-200 dark:border-emerald-900/40";
+        chip.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="font-medium">${name}</span>
+          <button aria-label="Quitar" class="ml-1 text-zinc-500 hover:text-red-600" data-index="${idx}">✕</button>`;
+        container.appendChild(chip);
+      });
+      container.querySelectorAll('button[data-index]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const i = parseInt(e.currentTarget.dataset.index, 10);
+          PLAYERS.splice(i, 1);
+          savePlayers();
+          renderPlayers();
+        });
+      });
+    }
+    function addPlayer() {
+      const input = $('#newPlayer');
+      const name = (input.value || "").trim();
+      if (!name) return;
+      if (PLAYERS.some(p => p.toLowerCase() === name.toLowerCase())) {
+        toast("Ese participante ya está en la lista", "#0ea5e9");
+        input.value = "";
+        return;
+      }
+      PLAYERS.push(name);
+      savePlayers();
+      renderPlayers();
+      input.value = "";
+    }
+
+    /* ====== INPUTS ====== */
+    function bindInputs() {
+      $('#matchDate').addEventListener('change', (e) => state.date = e.target.value);
+      $('#matchTime').addEventListener('change', (e) => state.time = e.target.value);
+
+      // Sets
+      const setMap = [
+        { id: 'aS1', side: 'a', idx: 0 }, { id: 'aS2', side: 'a', idx: 1 }, { id: 'aS3', side: 'a', idx: 2 },
+        { id: 'bS1', side: 'b', idx: 0 }, { id: 'bS2', side: 'b', idx: 1 }, { id: 'bS3', side: 'b', idx: 2 },
+      ];
+      setMap.forEach(m => {
+        $('#' + m.id).addEventListener('input', (e) => {
+          const v = e.target.value === "" ? null : parseInt(e.target.value, 10);
+          state.sets[m.side][m.idx] = isNaN(v) ? null : v;
+        });
+      });
+
+      // Añadir participante
+      $('#addPlayerBtn').addEventListener('click', addPlayer);
+      $('#newPlayer').addEventListener('keydown', (e) => { if (e.key === 'Enter') addPlayer(); });
+    }
+
+    /* ====== RENDER EQUIPOS EN LA PISTA ====== */
+    function renderTeams() {
+      $('#teamA1').textContent = state.teamA[0] || "—";
+      $('#teamA2').textContent = state.teamA[1] || "—";
+      $('#teamB1').textContent = state.teamB[0] || "—";
+      $('#teamB2').textContent = state.teamB[1] || "—";
+    }
+
+    /* ====== SORTEO (countdown + confetti) ====== */
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function startCountdown(seconds, onDone) {
+      const overlay = $('#countOverlay');
+      const num = $('#countNum');
+      overlay.classList.remove('hidden');
+      let remaining = seconds;
+      num.textContent = remaining;
+      const timer = setInterval(() => {
+        remaining--;
+        if (remaining <= 0) {
+          clearInterval(timer);
+          overlay.classList.add('hidden');
+          onDone?.();
+        } else {
+          num.textContent = remaining;
+        }
+      }, 1000);
+    }
+
+    function launchConfetti() {
+      const colors = ["#10b981","#34d399","#06b6d4","#60a5fa","#f472b6","#f59e0b","#ef4444","#22c55e","#a78bfa"];
+      const pieces = Math.min(140, Math.max(60, Math.floor(window.innerWidth / 8)));
+      for (let i = 0; i < pieces; i++) {
+        const div = document.createElement('div');
+        div.className = "confetti";
+        div.style.left = Math.random() * 100 + "vw";
+        div.style.background = colors[Math.floor(Math.random() * colors.length)];
+        div.style.transform = `translateY(-10vh) rotate(${Math.random()*360}deg)`;
+        const duration = 3 + Math.random() * 2.5;
+        const delay = Math.random() * 0.6;
+        div.style.animationDuration = duration + "s";
+        div.style.animationDelay = delay + "s";
+        div.style.borderRadius = Math.random() > 0.5 ? "2px" : "50%";
+        div.style.width = (6 + Math.random()*10) + "px";
+        div.style.height = (6 + Math.random()*14) + "px";
+        document.body.appendChild(div);
+        setTimeout(() => div.remove(), (duration + delay) * 1000 + 150);
+      }
+    }
+
+    function drawTeams() {
+      if (!state.date) { toast("Indica la fecha antes del sorteo", "#dc2626"); return; }
+      if (PLAYERS.length < 4) { toast("Necesitas al menos 4 participantes", "#dc2626"); return; }
+      startCountdown(5, () => {
+        const candidates = shuffle(PLAYERS);
+        const selected = candidates.slice(0, 4);
+        const order = shuffle(selected);
+        state.teamA = [order[0], order[1]];
+        state.teamB = [order[2], order[3]];
+        renderTeams();
+        toast("¡Equipos sorteados!", "#16a34a");
+        launchConfetti();
+      });
+    }
+
+    /* ====== HISTORIAL ====== */
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_HISTORY);
+        return raw ? JSON.parse(raw) : [];
+      } catch { return []; }
+    }
+    function saveHistory(list) {
+      localStorage.setItem(STORAGE_HISTORY, JSON.stringify(list));
+    }
+
+    function dayOnly(iso) {
+      // Mostrar solo día (YYYY-MM-DD)
+      return (iso || "").split("T")[0] || iso || "";
+    }
+
+    function renderHistory() {
+      const tbody = $('#historyBody');
+      const empty = $('#noHistory');
+      const history = loadHistory();
+      tbody.innerHTML = "";
+      if (!history.length) { empty.classList.remove('hidden'); return; }
+      empty.classList.add('hidden');
+
+      history.slice().reverse().forEach((item, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-emerald-50/70 dark:hover:bg-emerald-900/20";
+        const s1 = `${item.setsA?.[0] ?? "—"}-${item.setsB?.[0] ?? "—"}`;
+        const s2 = `${item.setsA?.[1] ?? "—"}-${item.setsB?.[1] ?? "—"}`;
+        const s3 = `${item.setsA?.[2] ?? "—"}-${item.setsB?.[2] ?? "—"}`;
+        tr.innerHTML = `
+          <td class="px-3 py-2">
+            <input type="checkbox" class="rowSel rounded" data-key="${item.key}">
+          </td>
+          <td class="px-3 py-2 whitespace-nowrap">${item.date}</td>
+          <td class="px-3 py-2">${item.teamA.join(" & ")}</td>
+          <td class="px-3 py-2">${item.teamB.join(" & ")}</td>
+          <td class="px-3 py-2 text-center font-semibold">${s1}</td>
+          <td class="px-3 py-2 text-center font-semibold">${s2}</td>
+          <td class="px-3 py-2 text-center font-semibold">${s3}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Marcar todo
+      const selAll = $('#selectAll');
+      selAll.checked = false;
+      selAll.onchange = () => $$('.rowSel').forEach(cb => cb.checked = selAll.checked);
+    }
+
+    function deleteSelectedHistory() {
+      const selectedKeys = $$('.rowSel:checked').map(cb => cb.dataset.key);
+      if (!selectedKeys.length) { toast("No hay partidas seleccionadas", "#0ea5e9"); return; }
+      const list = loadHistory().filter(item => !selectedKeys.includes(item.key));
+      saveHistory(list);
+      renderHistory();
+      toast("Partidas eliminadas", "#0ea5e9");
+    }
+
+    /* ====== GUARDAR RESULTADO ====== */
+    function saveResult() {
+      if (state.teamA.includes("—") || state.teamB.includes("—")) {
+        toast("Haz el sorteo de equipos antes de guardar", "#dc2626");
+        return;
+      }
+      if (!state.date) {
+        toast("Indica la fecha de la partida", "#dc2626");
+        return;
+      }
+
+      const setsA = state.sets.a;
+      const setsB = state.sets.b;
+      const validSet = (a,b) => Number.isInteger(a) && Number.isInteger(b);
+
+      let winsA = 0, winsB = 0;
+      for (let i = 0; i < 3; i++) {
+        if (validSet(setsA[i], setsB[i])) {
+          if (setsA[i] > setsB[i]) winsA++;
+          else if (setsB[i] > setsA[i]) winsB++;
+        }
+      }
+      let winner = "Resultado guardado";
+      if (winsA > winsB) winner = `Gana Equipo A (${state.teamA.join(" & ")})`;
+      else if (winsB > winsA) winner = `Gana Equipo B (${state.teamB.join(" & ")})`;
+
+      const wText = $('#winnerText');
+      wText.textContent = winner;
+      wText.classList.remove('hidden');
+
+      const history = loadHistory();
+      const key = `${state.date}_${state.time}_${Date.now()}`;
+      history.push({
+        key,
+        date: state.date, // solo día
+        teamA: state.teamA.slice(),
+        teamB: state.teamB.slice(),
+        setsA: setsA.slice(),
+        setsB: setsB.slice(),
+      });
+      saveHistory(history);
+      renderHistory();
+      toast("Resultado guardado", "#16a34a");
+    }
+
+    /* ====== NUEVA PARTIDA ====== */
+    function newMatch() {
+      initDateTime();
+      state.teamA = ["—", "—"];
+      state.teamB = ["—", "—"];
+      state.sets = { a: [null,null,null], b: [null,null,null] };
+
+      ['aS1','aS2','aS3','bS1','bS2','bS3'].forEach(id => { $('#'+id).value = ""; });
+      $('#winnerText').classList.add('hidden');
+      renderTeams();
+      toast("Lista para nueva partida", "#0ea5e9");
+    }
+
+    /* ====== ENLACE PARA MÓVIL ====== */
+    async function makeLocalLink() {
+      try {
+        const html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+        const blob = new Blob([html], { type: "text/html" });
+        const url = URL.createObjectURL(blob);
+        $('#localLink').href = url;
+        $('#localLink').textContent = url;
+        $('#linkRow').classList.remove('hidden');
+        toast("Enlace temporal creado", "#0ea5e9");
+      } catch (e) {
+        toast("No se pudo crear el enlace local", "#dc2626");
+      }
+    }
+
+    async function shareThisPage() {
+      try {
+        if (navigator.share && navigator.canShare) {
+          const html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+          const file = new File([html], "padel_isabel_medina.html", { type: "text/html" });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: "Pádel Tracker — Pista Isabel Medina",
+              text: "Abre este archivo en tu móvil.",
+              files: [file]
+            });
+            toast("Compartido", "#16a34a");
+            return;
+          }
+        }
+        // Fallback: crear enlace local
+        await makeLocalLink();
+      } catch {
+        await makeLocalLink();
+      }
+    }
+
+    /* ====== ACCESOS RÁPIDOS Y LISTENERS ====== */
+    function addKeyboardShortcuts() {
+      window.addEventListener('keydown', (e) => {
+        if (e.key.toLowerCase() === 's' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          saveResult();
+        }
+        if (e.key === 'Enter' && (document.activeElement.tagName === 'INPUT')) {
+          saveResult();
+        }
+      });
+    }
+
+    function bindButtons() {
+      $('#drawBtn').addEventListener('click', drawTeams);
+      $('#saveBtn').addEventListener('click', saveResult);
+      $('#newBtn').addEventListener('click', newMatch);
+      $('#deleteSelected').addEventListener('click', deleteSelectedHistory);
+      $('#makeLinkBtn').addEventListener('click', makeLocalLink);
+      $('#shareBtn').addEventListener('click', shareThisPage);
+      $('#copyLinkBtn').addEventListener('click', async () => {
+        const url = $('#localLink').href;
+        try { await navigator.clipboard.writeText(url); toast("Enlace copiado", "#0ea5e9"); }
+        catch { toast("Copia manual no disponible", "#dc2626"); }
+      });
+    }
+
+    /* ====== INICIO ====== */
+    (function start() {
+      initDateTime();
+      loadPlayers();
+      bindInputs();
+      bindButtons();
+      addKeyboardShortcuts();
+      renderTeams();
+      renderHistory();
+      // Ajuste: guardamos solo día (no hora) en el historial cuando cambie fecha
+      $('#matchDate').addEventListener('change', (e) => { state.date = e.target.value; });
+    })();
+  </script>
+</body>
+</html>
